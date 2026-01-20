@@ -1,0 +1,11 @@
+# Build output
+waratgrid-server
+*.exe
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store

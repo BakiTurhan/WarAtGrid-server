@@ -79,6 +79,29 @@ func (h *Hub) GameLoop() {
 			continue
 		}
 
+		// Delta time hesapla (saniye cinsinden)
+		dt := 1.0 / float64(h.TickRate)
+
+		// 0. Oyuncu pozisyonlarını güncelle
+		for player := range h.Players {
+			player.Position.X += player.Velocity.X * dt
+			player.Position.Y += player.Velocity.Y * dt
+
+			// Basit sınır kontrolü (0-2000 arası)
+			if player.Position.X < 0 {
+				player.Position.X = 0
+			}
+			if player.Position.X > 2000 {
+				player.Position.X = 2000
+			}
+			if player.Position.Y < 0 {
+				player.Position.Y = 0
+			}
+			if player.Position.Y > 2000 {
+				player.Position.Y = 2000
+			}
+		}
+
 		// 1. Oyuncu durumlarını topla
 		var playerStates []PlayerState
 		for player := range h.Players {
