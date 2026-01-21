@@ -57,8 +57,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	// 2. Yeni Player oluştur
 	player := &game.Player{
 		ID:       uuid.New().String(),
-		Name:     "Oyuncu-" + uuid.New().String()[:4], // Geçici isim
+		Name:     "Oyuncu-" + uuid.New().String()[:4],
 		Position: game.Vector2{X: 100, Y: 100},
+		Health:   100,
 		Conn:     conn,
 		Send:     make(chan []byte, 256),
 		Hub:      hub,
@@ -71,6 +72,22 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	// 4. Yazma pompasını arka planda başlat
 	go player.WritePump()
+
+	// 4.1 Welcome mesajını gönder (Yazma pompası başladıktan sonra)
+	welcomeMsg := game.WSMessage{
+		Type: game.MsgWelcome,
+		Payload: map[string]interface{}{
+			"id": player.ID,
+			"x":  player.Position.X,
+			"y":  player.Position.Y,
+		},
+	}
+	if jsonData, err := json.Marshal(welcomeMsg); err == nil {
+		player.Send <- jsonData
+		log.Printf("[Main] Welcome sent to %s", player.ID)
+	} else {
+		log.Printf("[Main] Error marshalling welcome: %v", err)
+	}
 
 	// 5. Okuma pompasını başlat (bu satır bağlantı kopana kadar bekler)
 	player.ReadPump()

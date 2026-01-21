@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"log"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -20,13 +21,18 @@ type Player struct {
 	Position Vector2         // X, Y koordinatı
 	Rotation float64         // Bakış açısı (radyan)
 	Velocity Vector2         // Hareket hızı
+	Health   float64         // Can puanı
 	Input    InputPayload    // Son gelen input
 	Conn     *websocket.Conn // WebSocket bağlantısı
 	Send     chan []byte     // Gönderilecek mesajlar kuyruğu
 	Hub      *Hub            // Bağlı olduğu merkez
+	LastShot time.Time       // Son ateş zamanı
 }
 
-const playerSpeed = 200.0 // Piksel/saniye
+const (
+	playerSpeed   = 200.0 // Piksel/saniye
+	shootCooldown = 200 * time.Millisecond
+)
 
 // ReadPump - Oyuncudan gelen mesajları okur
 func (p *Player) ReadPump() {
@@ -63,24 +69,52 @@ func (p *Player) ReadPump() {
 
 // handleInput - Input mesajını işle
 func (p *Player) handleInput(payload interface{}) {
-	// Payload'ı InputPayload'a çevir
 	data, err := json.Marshal(payload)
 	if err != nil {
+		log.Printf("[Player] JSON marshal error: %v", err)
 		return
 	}
-	
+
+	// Log raw payload to debug missing actions
+	log.Printf("[Player %s] Raw Input: %s", p.ID, string(data))
+
 	var input InputPayload
 	if err := json.Unmarshal(data, &input); err != nil {
 		return
 	}
-	
+
 	// Input'u kaydet
 	p.Input = input
 	p.Rotation = input.Rotation
-	
+
 	// Velocity hesapla (dx, dy -1 ile 1 arası)
 	p.Velocity.X = input.Dx * playerSpeed
 	p.Velocity.Y = input.Dy * playerSpeed
+
+	// Log movement input (only if moving)
+	if input.Dx != 0 || input.Dy != 0 {
+		log.Printf("[Player %s] Input: (%.2f, %.2f) -> Speed: (%.1f, %.1f)", p.ID, input.Dx, input.Dy, p.Velocity.X, p.Velocity.Y)
+	}
+
+	// Actions işle
+	if len(input.Actions) > 0 {
+		log.Printf("[Player %s] Input Actions: %v", p.ID, input.Actions)
+	}
+
+	for _, action := range input.Actions {
+		switch action {
+		case "shoot":
+			// Mermi oluştur
+			if time.Since(p.LastShot) > shootCooldown {
+				log.Printf("[Player %s] ACTION: SHOOT", p.ID)
+				p.Hub.AddBullet(p.ID, p.Position.X, p.Position.Y, p.Rotation)
+				p.LastShot = time.Now()
+			} else {
+				// Debug için gereksiz log kirliliğini önlemek adına bunu açıp kapayabiliriz
+				// log.Printf("[Player %s] SHOOT IGNORED (Cooldown)", p.ID)
+			}
+		}
+	}
 }
 
 // handleJoin - Join mesajını işle
@@ -89,12 +123,12 @@ func (p *Player) handleJoin(payload interface{}) {
 	if err != nil {
 		return
 	}
-	
+
 	var join JoinPayload
 	if err := json.Unmarshal(data, &join); err != nil {
 		return
 	}
-	
+
 	if join.Name != "" {
 		p.Name = join.Name
 		log.Printf("Oyuncu isim değiştirdi: %s", p.Name)
@@ -113,4 +147,3 @@ func (p *Player) WritePump() {
 		}
 	}
 }
-
